@@ -8,7 +8,7 @@
   </defs>
   <g transform="translate(22 22) scale(0.5)">
   <rect x="3" y="3" width="506" height="506" rx="113" fill="url(#bg)" stroke="#FFFFFF" stroke-opacity="0.10" stroke-width="6"/>
-    <!-- a paper plane on its way out: the server sends, and never reads back -->
+    <!-- a paper plane on its way out -->
     <g stroke-linecap="round" stroke-linejoin="round">
       <path d="M116 296 L170 254 M168 330 L206 300" fill="none" stroke="#93A3B5" stroke-width="16"/>
       <path d="M392 70 L132 161 L246 213 Z" fill="#3DB4F2" stroke="#151B21" stroke-width="12"/>
@@ -22,5 +22,5 @@
     </g>
   </g>
   <text x="320" y="160" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="98" font-weight="800" letter-spacing="-3" fill="#101418">telegram<tspan fill="#3DB4F2" dx="2">-</tspan>notify <tspan font-weight="500" letter-spacing="0" fill="#7A8490">MCP</tspan></text>
-  <text x="324" y="228" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="38" font-weight="500" fill="#5B6470">Send-only Telegram notifications to one fixed chat</text>
+  <text x="324" y="228" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="38" font-weight="500" fill="#5B6470">Telegram notifications to one fixed chat</text>
 </svg>

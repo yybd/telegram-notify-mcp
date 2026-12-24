@@ -3,9 +3,9 @@
   "manifest_version": "0.3",
   "name": "telegram-notify",
   "display_name": "Telegram Notify",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "description": "Lets Claude send Telegram notifications to you: one fixed chat, send-only, no polling.",
-  "long_description": "A send-only MCP server with two tools. notify sends a message to one chat fixed in this extension's settings; no tool takes a recipient, so Claude cannot message anyone else. notify_file sends a file, only from one folder you choose. It never calls getUpdates, so the same bot can keep serving another tool that polls it.",
+  "long_description": "Two tools, and as an extension it only sends. notify sends a message to one chat fixed in this extension's settings; no tool takes a recipient, so Claude cannot message anyone else. notify_file sends a file, only from one folder you choose. It never calls getUpdates, so the same bot can keep serving another tool that polls it. Working with Claude from Telegram (beta) needs the server added to Claude Code instead; see the documentation.",
   "icon": "icon.png",
   "author": {
     "name": "yybd",

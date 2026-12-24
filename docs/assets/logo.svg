@@ -7,7 +7,7 @@
     </linearGradient>
   </defs>
   <rect x="3" y="3" width="506" height="506" rx="113" fill="url(#bg)" stroke="#FFFFFF" stroke-opacity="0.10" stroke-width="6"/>
-  <!-- a paper plane on its way out: the server sends, and never reads back -->
+  <!-- a paper plane on its way out -->
   <g stroke-linecap="round" stroke-linejoin="round">
     <path d="M116 296 L170 254 M168 330 L206 300" fill="none" stroke="#93A3B5" stroke-width="16"/>
     <path d="M392 70 L132 161 L246 213 Z" fill="#3DB4F2" stroke="#151B21" stroke-width="12"/>
