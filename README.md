@@ -64,12 +64,12 @@ If the session you reply to has closed, the message goes to another session of t
 **What is enforced**
 - Only messages from your own Telegram account, in your private chat with the bot, are accepted.
 - Messages written before any session waited are dropped, so they never start work later.
-- A message you forward or quote is marked as information by someone else, not as a request from you.
+- Someone else's message that you forward, or text you quote, is marked as information and not as a request from you.
 - Text only for now. A Telegram message never answers a permission prompt.
 
 **What is not**
 - Whoever holds your phone, or gets into your Telegram account, can operate Claude on your files.
-- Marking a forwarded message is not a guarantee. Text you paste looks like your own words.
+- Marking a forwarded message is not a guarantee. Text you paste looks like your own words, and so does a message you wrote yourself in Saved Messages and forward: Telegram does not mark it as forwarded.
 - Chats with bots are not end-to-end encrypted, and whoever has the bot's token can read them.
 
 **Good to know**
