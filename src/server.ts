@@ -1,6 +1,6 @@
 // The MCP surface: two tools, neither of which takes a recipient.
 
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import type { Config } from './config.js';
 import { redact, sendFile, sendText } from './telegram.js';
@@ -26,17 +26,17 @@ export function createServer(cfg: Config): McpServer {
       title: 'Send a Telegram notification',
       description:
         "Sends a message to the owner's Telegram (a fixed chat; you cannot choose the recipient). Messages over 4096 characters are split. Do not use emoji or icons.",
-      inputSchema: {
+      inputSchema: z.object({
         text: z.string().min(1).max(40_000).describe('The message'),
         silent: z.boolean().optional().describe('Deliver without a notification sound'),
         format: z.enum(['plain', 'markdown']).optional().describe('plain (default) or markdown: **bold**, _italic_, `code`, ```blocks```, [links](https://…), # headings'),
-      },
+      }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     },
     async ({ text, silent, format }) => {
       try {
         const n = await sendText(cfg, text, { silent, format });
-        return { content: [{ type: 'text', text: n === 1 ? 'Sent.' : `Sent as ${n} messages.` }] };
+        return { content: [{ type: 'text' as const, text: n === 1 ? 'Sent.' : `Sent as ${n} messages.` }] };
       } catch (e) {
         return fail(cfg, e);
       }
@@ -50,17 +50,17 @@ export function createServer(cfg: Config): McpServer {
       description: cfg.filesDir
         ? "Sends a file to the owner's Telegram. Only files inside the allowed folder can be sent; a relative path is taken from that folder. Up to 50 MB."
         : 'File sending is turned off on this server (TELEGRAM_NOTIFY_FILES_DIR is not set); every call is refused.',
-      inputSchema: {
+      inputSchema: z.object({
         path: z.string().min(1).describe('File path, inside the allowed folder'),
         caption: z.string().max(4096).optional().describe('Caption; over 1024 characters it is sent as a separate message'),
         silent: z.boolean().optional().describe('Deliver without a notification sound'),
-      },
+      }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     },
     async ({ path, caption, silent }) => {
       try {
         const name = await sendFile(cfg, path, caption, { silent });
-        return { content: [{ type: 'text', text: `Sent ${name}.` }] };
+        return { content: [{ type: 'text' as const, text: `Sent ${name}.` }] };
       } catch (e) {
         return fail(cfg, e);
       }
