@@ -1,6 +1,5 @@
-// Send-only Telegram Bot API client on plain fetch.
-// Deliberately implements sendMessage, sendDocument and getMe — and never getUpdates:
-// pulling updates would fight any other process polling the same bot (409 Conflict).
+// Telegram Bot API client on plain fetch. This file only sends. Reading messages is off unless the
+// owner approved it, and lives in receive.ts: one bot can have only one reader (409 Conflict).
 
 import { readFile, realpath, stat } from 'node:fs/promises';
 import { basename, isAbsolute, relative, resolve, sep } from 'node:path';
@@ -21,7 +20,11 @@ export function redact(s: string, token?: string): string {
   return out;
 }
 
-export class TelegramError extends Error {}
+export class TelegramError extends Error {
+  constructor(message: string, readonly code?: number) {
+    super(message);
+  }
+}
 
 interface ApiResult {
   ok: boolean;
@@ -31,15 +34,17 @@ interface ApiResult {
   parameters?: { retry_after?: number };
 }
 
-async function call(cfg: Config, method: string, body: FormData | Record<string, unknown>): Promise<any> {
+export async function call(cfg: Config, method: string, body: FormData | Record<string, unknown>, opts: { timeout?: number; signal?: AbortSignal } = {}): Promise<any> {
   const url = `${API}/bot${cfg.token}/${method}`;
   for (let attempt = 0; ; attempt++) {
     let res: Response;
     try {
+      const timeout = AbortSignal.timeout(opts.timeout ?? TIMEOUT_MS);
+      const signal = opts.signal ? AbortSignal.any([timeout, opts.signal]) : timeout;
       const init: RequestInit =
         body instanceof FormData
-          ? { method: 'POST', body, signal: AbortSignal.timeout(TIMEOUT_MS) }
-          : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(TIMEOUT_MS) };
+          ? { method: 'POST', body, signal }
+          : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal };
       res = await fetch(url, init);
     } catch (e) {
       const cause = (e as any)?.cause?.message ? ` (${(e as any).cause.message})` : '';
@@ -58,7 +63,7 @@ async function call(cfg: Config, method: string, body: FormData | Record<string,
       continue;
     }
     const hint = data.error_code === 401 ? ' — the bot token is wrong or revoked' : data.error_code === 400 && /chat not found/i.test(data.description || '') ? ' — check TELEGRAM_CHAT_ID, and that you have pressed Start in the bot chat' : data.error_code === 403 ? ' — the bot cannot message this chat (blocked, or never started)' : '';
-    throw new TelegramError(redact(`Telegram ${method} failed: ${data.error_code ?? res.status} ${data.description ?? ''}${hint}`.trim(), cfg.token));
+    throw new TelegramError(redact(`Telegram ${method} failed: ${data.error_code ?? res.status} ${data.description ?? ''}${hint}`.trim(), cfg.token), data.error_code);
   }
 }
 
@@ -115,6 +120,10 @@ export function splitText(text: string, max = MAX_TEXT): string[] {
 export interface NotifyOptions {
   silent?: boolean;
   format?: 'plain' | 'markdown';
+  /** Which session is writing; shown above the text. */
+  label?: string;
+  /** The id of every message that was sent. */
+  sent?: (messageId: number) => void;
 }
 
 /** Sends text to the configured chat. Returns the number of messages sent. */
@@ -122,13 +131,14 @@ export async function sendText(cfg: Config, text: string, opts: NotifyOptions = 
   if (!text.trim()) throw new TelegramError('Nothing to send: text is empty');
   const base = { chat_id: cfg.chatId, disable_notification: Boolean(opts.silent), link_preview_options: { is_disabled: true } };
   // Markdown is split on the source text with headroom for tags, then converted per chunk.
-  const chunks = splitText(text, opts.format === 'markdown' ? 3500 : MAX_TEXT);
+  const chunks = splitText(opts.label ? `[${opts.label}]\n${text}` : text, opts.format === 'markdown' ? 3500 : MAX_TEXT);
   for (const chunk of chunks) {
     if (opts.format === 'markdown') {
       const html = markdownToHtml(chunk);
       if (html.length <= MAX_TEXT) {
         try {
-          await call(cfg, 'sendMessage', { ...base, text: html, parse_mode: 'HTML' });
+          const m = await call(cfg, 'sendMessage', { ...base, text: html, parse_mode: 'HTML' });
+          opts.sent?.(m?.message_id);
           continue;
         } catch (e) {
           if (!/can't parse entities/i.test((e as Error).message)) throw e;
@@ -136,7 +146,8 @@ export async function sendText(cfg: Config, text: string, opts: NotifyOptions = 
         }
       }
     }
-    await call(cfg, 'sendMessage', { ...base, text: chunk });
+    const m = await call(cfg, 'sendMessage', { ...base, text: chunk });
+    opts.sent?.(m?.message_id);
   }
   return chunks.length;
 }
@@ -179,12 +190,13 @@ export async function resolveAllowedFile(filesDir: string | undefined, p: string
   return real;
 }
 
-export async function sendFile(cfg: Config, p: string, caption?: string, opts: { silent?: boolean } = {}): Promise<string> {
+export async function sendFile(cfg: Config, p: string, caption?: string, opts: Omit<NotifyOptions, 'format'> = {}): Promise<string> {
   const real = await resolveAllowedFile(cfg.filesDir, p);
   const form = new FormData();
   form.set('chat_id', cfg.chatId);
   if (opts.silent) form.set('disable_notification', 'true');
   let extra: string | undefined;
+  if (opts.label) caption = caption ? `[${opts.label}]\n${caption}` : `[${opts.label}]`;
   if (caption) {
     if (caption.length > MAX_CAPTION) {
       extra = caption;
@@ -193,7 +205,8 @@ export async function sendFile(cfg: Config, p: string, caption?: string, opts: {
     }
   }
   form.set('document', new Blob([await readFile(real)]), basename(real));
-  await call(cfg, 'sendDocument', form);
-  if (extra) await sendText(cfg, extra, { silent: true });
+  const m = await call(cfg, 'sendDocument', form);
+  opts.sent?.(m?.message_id);
+  if (extra) await sendText(cfg, extra, { silent: true, sent: opts.sent });
   return basename(real);
 }

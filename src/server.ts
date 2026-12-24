@@ -1,24 +1,37 @@
-// The MCP surface: two tools, neither of which takes a recipient.
+// The sending tools, neither of which takes a recipient.
 
-import { McpServer } from '@modelcontextprotocol/server';
+import { McpServer, type ServerExtension } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import type { Config } from './config.js';
-import { redact, sendFile, sendText } from './telegram.js';
+import { redact, sendFile, sendText, type NotifyOptions } from './telegram.js';
 
 export const VERSION = '0.1.2';
 
-const INSTRUCTIONS = `Sends Telegram notifications to the owner of this server — one fixed chat, set in its configuration.
+const SENDING = `Sends Telegram notifications to the owner of this server — one fixed chat, set in its configuration.
 - notify: a short message when something finishes, fails, or needs the user's attention. Plain text by default; format="markdown" for **bold**, _italic_, \`code\`, links. silent=true delivers without a sound.
 - Write plain words: no emoji or icons in the text or captions.
-- notify_file: sends a file, only from the folder the owner allowed.
+- notify_file: sends a file, only from the folder the owner allowed.`;
+
+const ONE_WAY = `
 - This is one-way: replies in Telegram never come back here. Do not ask the user a question through it and wait for an answer.`;
 
 function fail(cfg: Config, e: unknown) {
   return { isError: true, content: [{ type: 'text' as const, text: redact((e as Error)?.message ?? String(e), cfg.token) }] };
 }
 
-export function createServer(cfg: Config): McpServer {
-  const server = new McpServer({ name: 'telegram-notify', version: VERSION }, { instructions: INSTRUCTIONS });
+/** What a Claude Code session in a project adds (receive-server.ts). Everywhere else the server only sends. */
+export interface SessionOptions {
+  extensions: ServerExtension[];
+  instructions: string;
+  /** The session's name above its messages, and where the ids of sent messages go. */
+  sending(): Pick<NotifyOptions, 'label' | 'sent'>;
+}
+
+export function createServer(cfg: Config, session?: SessionOptions): McpServer {
+  const server = new McpServer(
+    { name: 'telegram-notify', version: VERSION },
+    { instructions: SENDING + (session?.instructions ?? ONE_WAY), ...(session ? { extensions: session.extensions } : {}) }
+  );
 
   server.registerTool(
     'notify',
@@ -35,7 +48,7 @@ export function createServer(cfg: Config): McpServer {
     },
     async ({ text, silent, format }) => {
       try {
-        const n = await sendText(cfg, text, { silent, format });
+        const n = await sendText(cfg, text, { silent, format, ...session?.sending() });
         return { content: [{ type: 'text' as const, text: n === 1 ? 'Sent.' : `Sent as ${n} messages.` }] };
       } catch (e) {
         return fail(cfg, e);
@@ -59,7 +72,7 @@ export function createServer(cfg: Config): McpServer {
     },
     async ({ path, caption, silent }) => {
       try {
-        const name = await sendFile(cfg, path, caption, { silent });
+        const name = await sendFile(cfg, path, caption, { silent, ...session?.sending() });
         return { content: [{ type: 'text' as const, text: `Sent ${name}.` }] };
       } catch (e) {
         return fail(cfg, e);

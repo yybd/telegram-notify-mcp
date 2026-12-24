@@ -7,7 +7,7 @@ import { configPath, loadConfig, saveConfig, validChatId, validToken } from './c
 import { VERSION } from './server.js';
 import { getMe, redact, sendText } from './telegram.js';
 
-const HELP = `telegram-notify-mcp ${VERSION} — send-only Telegram notifications for MCP clients
+const HELP = `telegram-notify-mcp ${VERSION} — Telegram notifications for MCP clients
 
 Usage:
   telegram-notify-mcp            run the MCP server (stdio)

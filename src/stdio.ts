@@ -1,6 +1,6 @@
 import { serveStdio } from '@modelcontextprotocol/server/stdio';
 import { loadConfig, type Config } from './config.js';
-import { createServer } from './server.js';
+import { sessionServer } from './receive-server.js';
 import { redact } from './telegram.js';
 
 let cfg: Config;
@@ -12,4 +12,4 @@ try {
   process.exit(1);
 }
 // Speaks protocol revision 2026-07-28, and the earlier ones with clients that open with `initialize`.
-serveStdio(() => createServer(cfg), { onerror: (e) => console.error(`telegram-notify: ${redact(e.message, cfg.token)}`) });
+serveStdio(sessionServer(cfg), { onerror: (e) => console.error(`telegram-notify: ${redact(e.message, cfg.token)}`) });

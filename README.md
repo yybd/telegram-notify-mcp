@@ -9,10 +9,12 @@
 
 # telegram-notify MCP
 
-A small, **send-only** MCP server that lets Claude (or any MCP client) send **Telegram notifications to you**: a scheduled job finished, a long build failed, a reminder came due.
+A small MCP server that lets Claude (or any MCP client) send **Telegram notifications to you**: a scheduled job finished, a long build failed, a reminder came due.
+
+It only sends, unless you turn on the beta for [working with Claude from Telegram](#work-with-claude-from-telegram-beta).
 
 - **One fixed recipient.** The chat is set in configuration. No tool takes a chat id, so the model cannot send anywhere else.
-- **Never polls.** It calls `sendMessage`, `sendDocument` and `getMe`, and never `getUpdates`. The same bot can keep serving another tool that polls it (for example the Claude Code Telegram channel plugin) with no `409 Conflict`, and nothing expires after 24 hours.
+- **Doesn't poll unless you ask it to.** It calls `sendMessage`, `sendDocument` and `getMe`. It calls `getUpdates` only while a session you approved is waiting for your messages. The same bot can keep serving another tool that polls it (for example the Claude Code Telegram channel plugin) with no `409 Conflict`, and nothing expires after 24 hours.
 - **Two tools**, no Telegram library, two runtime dependencies (the MCP SDK and zod).
 
 The story behind it, with the comparison against eight other Telegram MCP servers: **[Let Claude message you on Telegram, and only you](https://www.bdtech.app/blog/telegram-notify?utm_source=github)**.
@@ -24,7 +26,56 @@ The story behind it, with the comparison against eight other Telegram MCP server
 | `notify` | Sends `text` to your chat. Plain text by default; `format: "markdown"` turns `**bold**`, `_italic_`, `` `code` ``, code blocks, `[links](https://…)` and `# headings` into Telegram HTML, with everything else escaped. Over 4096 characters it is split into several messages. `silent: true` delivers without a sound |
 | `notify_file` | Sends a file (up to 50 MB) with an optional caption, **only from one folder you allow** (`TELEGRAM_NOTIFY_FILES_DIR`). Paths are resolved to their real location first, so `..` and symlinks cannot reach outside it. Without that variable every call is refused |
 
-The tools are one-way: replies you type in Telegram never come back to the model.
+These tools are one-way: replies you type in Telegram don't come back to the model, unless you turn on what follows.
+
+## Work with Claude from Telegram (beta)
+
+Write to your bot from your phone, and a Claude Code session open on your computer does what you wrote and answers in Telegram. Off by default.
+
+**Turn it on.** In a Claude Code session in your project, say:
+
+> Wait for my Telegram messages
+
+The first time in each project, a page opens in your browser with the risks, and only you can approve it. After that, each session asks once before it starts waiting. The bot then writes `[project] Waiting for your messages.`
+
+**Several sessions at once.** Every message from a waiting session starts with its project's name.
+- **Reply** to a message, and your answer goes to the session that sent it.
+- Write a new message while several sessions wait, and the bot asks which one it is for, with a button for each.
+- `/status` lists the sessions that are waiting.
+
+If the session you reply to has closed, the message goes to another session of the same project when there is exactly one. Otherwise the bot asks.
+
+**What it needs**
+- macOS or Linux, and Claude Code 2.1.345 or later, signed in to claude.ai on Pro, Max or Ultra. The server must be added to Claude Code (`claude mcp add`, below). The Claude Desktop extension only sends.
+- A private chat with the bot, not a group or a channel.
+- [MCP events](https://code.claude.com/docs/en/mcp#mcp-events), a beta of Claude Code. The page turns them on in `~/.claude/settings.json` if they are off.
+- A bot nothing else reads. Telegram allows one reader per bot, so turn off Claude Code's own Telegram plugin if it uses the same one.
+
+**Permission modes**
+
+| Mode | Can it wait? | When a message arrives |
+|---|---|---|
+| **Manual** (recommended) | yes | Claude Code asks on the computer before edits and most commands, so work may stop until you are back |
+| **auto** | yes | Claude works almost without asking; a message can change files right away |
+| `bypassPermissions`, `dontAsk` | no, Claude Code does not allow subscribing | nothing arrives |
+
+⚠️ Do not switch a session that is already waiting to `bypassPermissions`: nothing asks you there.
+
+**What is enforced**
+- Only messages from your own Telegram account, in your private chat with the bot, are accepted.
+- Messages written before any session waited are dropped, so they never start work later.
+- A message you forward or quote is marked as information by someone else, not as a request from you.
+- Text only for now. A Telegram message never answers a permission prompt.
+
+**What is not**
+- Whoever holds your phone, or gets into your Telegram account, can operate Claude on your files.
+- Marking a forwarded message is not a guarantee. Text you paste looks like your own words.
+- Chats with bots are not end-to-end encrypted, and whoever has the bot's token can read them.
+
+**Good to know**
+- A session waits only while it is open and the computer is awake. Messages written when nobody waits are not kept for later.
+- After about 20 messages in a row, Claude Code stops answering until something is typed in the session itself. The bot tells you shortly before.
+- To stop, ask Claude to stop waiting or close the session. To take an approval back, ask Claude to open the Telegram receiving page.
 
 ## Setup
 
@@ -103,7 +154,7 @@ Checked on 2026-11-07 against each project's source code, with star counts from 
 
 | Option | Recipient | Reads updates (`getUpdates`) | Shares a bot with a poller | Tools | Files |
 |---|---|---|---|---|---|
-| **telegram-notify (this)** | fixed in config; no tool parameter | **never** | yes | 2 | one allowed folder, symlink-safe; off by default |
+| **telegram-notify (this)** | fixed in config; no tool parameter | only while a session you approved waits (off by default) | yes, unless receiving is on | 2, and 2 more in a Claude Code project | one allowed folder, symlink-safe; off by default |
 | [ParthJadhav/telegram-notify-mcp](https://github.com/ParthJadhav/telegram-notify-mcp) (7 ⭐) | found by username in `getUpdates` | yes, on every process start | no | 3 | any local path |
 | [aahl/mcp-notify](https://github.com/aahl/mcp-notify) (29 ⭐) | `TELEGRAM_DEFAULT_CHAT`, but every Telegram tool takes a `chat_id` the model can override | no | yes | 20+ (Telegram, WeCom, Home Assistant, others) | by URL |
 | [antonio-castellon/mcp-telegram-bridge](https://github.com/antonio-castellon/mcp-telegram-bridge) (0 ⭐) | `chat_id` per call | yes, a `telegram_get_updates` tool | no | 6 | no |
@@ -112,10 +163,10 @@ Checked on 2026-11-07 against each project's source code, with star counts from 
 **Why that matters:**
 - **ParthJadhav/telegram-notify-mcp** is the closest in shape, but it learns your chat id from `getUpdates` each time it starts. Telegram keeps updates for only 24 hours, so a day after you last messaged the bot, it can no longer find you. Its `getUpdates` call also fails with `409 Conflict` while another process polls the same bot.
 - **aahl/mcp-notify** works with a default chat, but the model may pass any `chat_id`, and it registers about twenty tools across many platforms.
-- **mcp-telegram-bridge** is two-way by design: it reads inbound messages, so it cannot be send-only and has the same polling conflict.
+- **mcp-telegram-bridge** is two-way by design: it reads inbound messages all the time, so it cannot be send-only and has the same polling conflict.
 - **Channel plugins** poll the bot to receive messages and belong to the one session that runs them; they are not a way for every session and client to notify you.
 
-**What telegram-notify gives you:** a fixed recipient, no polling, one bot shared with your other tools, two tools, and file sending confined to one folder. What it deliberately doesn't do: receive messages, ask you questions and wait for answers, or send to anyone else.
+**What telegram-notify gives you:** a fixed recipient, no polling unless you turn on receiving, one bot shared with your other tools until then, two sending tools, and file sending confined to one folder. What it deliberately doesn't do: receive messages without your approval, or send to anyone else.
 
 ## Security notes
 
@@ -129,14 +180,17 @@ Checked on 2026-11-07 against each project's source code, with star counts from 
 npm test
 ```
 
-The tests run offline, with `fetch` mocked. They check that `getUpdates` is never called, that a smuggled `chat_id` is ignored, that the file sandbox rejects `..`, absolute paths and symlinks, that the token is redacted from errors, and that long text is split.
+The tests run offline, with `fetch` mocked. They check that sending never calls `getUpdates`, that a smuggled `chat_id` is ignored, that the file sandbox rejects `..`, absolute paths and symlinks, that the token is redacted from errors, and that long text is split. For receiving, several real sessions run against an invented Telegram on your computer.
 
 `./scripts/pack-mcpb.sh` builds the Claude Desktop extension, `telegram-notify-<version>.mcpb`, from `manifest.json`, `dist/` and the production dependencies.
 
 **Layout:**
 - `src/config.ts` — environment and config file
 - `src/telegram.ts` — Bot API calls, Markdown → HTML, splitting, the file sandbox
-- `src/server.ts` — the two tools
+- `src/server.ts` — the two sending tools
+- `src/receive.ts` — reading the bot for every waiting session, and where each message goes
+- `src/receive-server.ts` — the event and the tools of a session that waits
+- `src/receive-ui.ts` — the approval page
 - `src/cli.ts` — `setup` and `test`
 - `src/main.ts` — the command the package installs
 

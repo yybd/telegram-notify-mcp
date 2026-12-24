@@ -170,13 +170,13 @@ assert.equal(f4.isError, true);
 assert.match((f4.content as any)[0].text, /File sending is off/);
 console.log('✓ MCP tools (2 tools, fixed recipient, sandboxed files, redacted errors)');
 
-// --- getUpdates is never called, and not even present in code ---
+// --- sending never reads; only receive.ts can, and only in an approved project (receive-test.ts) ---
 assert.ok(calls.length > 0 && calls.every((c) => c.method !== 'getUpdates'));
-for (const f of readdirSync('src')) {
+for (const f of readdirSync('src').filter((f) => f !== 'receive.ts')) {
   const code = readFileSync(join('src', f), 'utf8').replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
   assert.ok(!/getUpdates|setWebhook|deleteWebhook/.test(code), `src/${f} must not touch updates`);
 }
-console.log('✓ never calls getUpdates');
+console.log('✓ sending never calls getUpdates');
 
 // --- the messages the CLI itself sends carry no emoji ---
 const cliSends = readFileSync('src/cli.ts', 'utf8').split('\n').filter((l) => l.includes('sendText('));
